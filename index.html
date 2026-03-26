@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Inferno Data</title>
+<style>
+html, body {
+  margin:0;
+  padding:0;
+  background:transparent; /* must be transparent */
+  width:100%;
+  height:100%;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+
+/* SQUARE DATA GRID */
+#latest-members {
+  display:grid;
+  grid-template-columns:repeat(2, 1fr);
+  grid-auto-rows: 120px; /* square-ish size */
+  gap:10px;
+  padding:10px;
+  box-sizing:border-box;
+}
+
+.member-card {
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:center;
+  text-align:center;
+  gap:6px;
+  border-radius:12px;
+  background:#111;
+  color:#fff;
+  font-size:12px;
+}
+
+.member-avatar {
+  width:48px;
+  height:48px;
+  border-radius:50%;
+  object-fit:cover;
+  border:2px solid #ff3c00;
+}
+
+.status-dot {
+  width:8px;
+  height:8px;
+  border-radius:50%;
+  margin-top:4px;
+}
+
+.online { background:#00ff88; }
+.offline { background:#666; }
+</style>
+</head>
+<body>
+
+<div id="latest-members">Loading...</div>
+
+<script>
+async function fetchLatestMembers(){
+  try{
+    const res=await fetch("https://api.chess.com/pub/club/group-a162138be57d83c3500191b84a4b325d/members");
+    const data=await res.json();
+
+    let members=[...(data.weekly||[]), ...(data.monthly||[]), ...(data.all_time||[])];
+
+    const map={};
+    members.forEach(m=>{
+      if(!map[m.username]||m.joined>map[m.username].joined) map[m.username]=m;
+    });
+    members=Object.values(map).sort((a,b)=>b.joined-a.joined).slice(0,4); // fit 2x2 square
+
+    const container=document.getElementById("latest-members");
+
+    const enriched=await Promise.all(
+      members.map(async m=>{
+        try{
+          const r=await fetch(`https://api.chess.com/pub/player/${m.username}`);
+          const p=await r.json();
+          return {...m, avatar:p.avatar||"https://www.chess.com/bundles/web/images/noavatar_l.84a92436.gif", status:p.status||"offline"};
+        }catch{return {...m, avatar:"https://www.chess.com/bundles/web/images/noavatar_l.84a92436.gif", status:"offline"}}
+      })
+    );
+
+    container.innerHTML=enriched.map(m=>{
+      const statusClass=m.status==="online"?"online":"offline";
+      return `
+        <div class="member-card">
+          <img class="member-avatar" src="${m.avatar}">
+          <div>${m.username}</div>
+          <div class="status-dot ${statusClass}"></div>
+        </div>
+      `;
+    }).join("");
+  }catch(e){
+    document.getElementById("latest-members").innerText="Failed to load.";
+    console.error(e);
+  }
+}
+
+fetchLatestMembers();
+</script>
+
+</body>
+</html>
